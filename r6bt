@@ -1,0 +1,566 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Stats = game:GetService("Stats")
+local lp = Players.LocalPlayer
+
+local STEAL_RADIUS = 60
+local STEAL_DURATION = 1.3
+
+-- === AUTO LOAD SAVED SETTINGS ===
+local radiusFile = "VartexHub_Radius.txt"
+local durationFile = "VartexHub_Duration.txt"
+
+if isfile and isfile(radiusFile) then
+    local saved = readfile(radiusFile)
+    local num = tonumber(saved)
+    if num and num > 0 and num <= 100 then
+        STEAL_RADIUS = num
+    end
+end
+
+if isfile and isfile(durationFile) then
+    local saved = readfile(durationFile)
+    local num = tonumber(saved)
+    if num and num >= 1.3 and num <= 20 then
+        STEAL_DURATION = num
+    end
+end
+local isStealing = false
+local StealData = {}
+local progressBarBg = nil
+local progressFill = nil
+local percentLabel = nil
+local bannerFrame = nil
+local infoLabel = nil
+local settingsVisible = true
+local toggleButton = nil
+local radiusFrame = nil
+local speedFrame = nil
+
+local function updateTopBar()
+    if not infoLabel then return end
+    local fps = 60
+    local ping = 0
+    local framesCount = 0
+    local last = tick()
+    RunService.RenderStepped:Connect(function()
+        framesCount = framesCount + 1
+        if tick() - last >= 1 then
+            fps = framesCount
+            framesCount = 0
+            last = tick()
+        end
+        local network = Stats:FindFirstChild("Network")
+        if network and network:FindFirstChild("ServerStatsItem") then
+            local dataPing = network.ServerStatsItem:FindFirstChild("Data Ping")
+            if dataPing then ping = math.floor(dataPing:GetValue()) end
+        end
+        infoLabel.Text = "Vartex Hub | Ping: " .. ping .. "ms | FPS: " .. fps
+    end)
+end
+
+local function setupUI()
+    local sg = lp.PlayerGui:FindFirstChild("J hub ")
+    if not sg then
+        sg = Instance.new("ScreenGui")
+        sg.Name = "J hub "
+        sg.ResetOnSpawn = false
+        sg.Parent = lp.PlayerGui
+    end
+
+        if not progressBarBg then
+        local container = Instance.new("Frame")
+        container.Size = UDim2.new(0, 430, 0, 110)
+        container.Position = UDim2.new(0.55, -215, 0, 35)
+        container.BackgroundTransparency = 1
+        container.Parent = sg
+
+        bannerFrame = Instance.new("Frame")
+        bannerFrame.Size = UDim2.new(0, 260, 0, 30)
+        bannerFrame.Position = UDim2.new(0, 0, 0, 0)
+        bannerFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        bannerFrame.BackgroundTransparency = 0.4
+        bannerFrame.BorderSizePixel = 0
+        bannerFrame.Parent = container
+        Instance.new("UICorner", bannerFrame).CornerRadius = UDim.new(0, 8)
+
+        local bannerStroke = Instance.new("UIStroke", bannerFrame)
+        bannerStroke.Color = Color3.fromRGB(80, 80, 80)
+        bannerStroke.Thickness = 1.5
+        infoLabel = Instance.new("TextLabel")
+        infoLabel.Size = UDim2.new(1, 0, 1, 0)
+        infoLabel.BackgroundTransparency = 1
+        infoLabel.Font = Enum.Font.GothamBold
+        infoLabel.TextSize = 14
+        infoLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+        infoLabel.Text = "Vartex Hub | Ping: 0ms | FPS: 0"
+        infoLabel.TextXAlignment = Enum.TextXAlignment.Center
+        local infoStroke = Instance.new("UIStroke", infoLabel)
+        infoStroke.Color = Color3.fromRGB(0, 0, 0)
+        infoStroke.Thickness = 1.2
+        -- === New Radius Control Box (Right Side) ===
+        radiusFrame = Instance.new("Frame")
+        radiusFrame.Size = UDim2.new(0, 150, 0, 30)
+        radiusFrame.Position = UDim2.new(0.5, -75, 0.5, -50)
+        radiusFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        radiusFrame.BackgroundTransparency = 0.4
+        radiusFrame.BorderSizePixel = 0
+        radiusFrame.Parent = sg
+        Instance.new("UICorner", radiusFrame).CornerRadius = UDim.new(0, 8)
+
+        local radiusStroke = Instance.new("UIStroke", radiusFrame)
+        radiusStroke.Color = Color3.fromRGB(80, 80, 80)
+        radiusStroke.Thickness = 1.5
+
+        local radiusLabel = Instance.new("TextLabel")
+        radiusLabel.Size = UDim2.new(0.5, 0, 1, 0)
+        radiusLabel.Position = UDim2.new(0, 0, 0, 0)
+        radiusLabel.BackgroundTransparency = 1
+        radiusLabel.Font = Enum.Font.GothamBold
+        radiusLabel.TextSize = 13
+        radiusLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+        radiusLabel.Text = "Radius:"
+        radiusLabel.TextXAlignment = Enum.TextXAlignment.Right
+        radiusLabel.Parent = radiusFrame
+        local radiusLabelStroke = Instance.new("UIStroke", radiusLabel)
+        radiusLabelStroke.Color = Color3.fromRGB(0, 0, 0)
+        radiusLabelStroke.Thickness = 1
+
+        local radiusBox = Instance.new("TextBox")
+        radiusBox.Size = UDim2.new(0.5, -5, 0, 24)
+        radiusBox.Position = UDim2.new(0.5, 5, 0.5, -12)
+        radiusBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+        radiusBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+        radiusBox.Font = Enum.Font.Gotham
+        radiusBox.TextSize = 13
+        radiusBox.Text = tostring(STEAL_RADIUS)
+        radiusBox.ClearTextOnFocus = true
+        radiusBox.Parent = radiusFrame
+        Instance.new("UICorner", radiusBox).CornerRadius = UDim.new(0, 6)
+        local radiusBoxStroke = Instance.new("UIStroke", radiusBox)
+        radiusBoxStroke.Color = Color3.fromRGB(0, 0, 0)
+        radiusBoxStroke.Thickness = 1
+
+        radiusBox.FocusLost:Connect(function(enterPressed)
+            if enterPressed then
+                local newRadius = tonumber(radiusBox.Text)
+                if newRadius and newRadius > 0 and newRadius <= 100 then
+                    STEAL_RADIUS = newRadius
+                    radiusBox.Text = tostring(newRadius)
+                    
+                    -- AUTO SAVE
+                    if writefile then
+                        writefile(radiusFile, tostring(newRadius))
+                    end
+                else
+                    radiusBox.Text = tostring(STEAL_RADIUS)
+                end
+            end
+        end)
+        -- === New Steal Speed Box ===
+        speedFrame = Instance.new("Frame")
+        speedFrame.Size = UDim2.new(0, 150, 0, 30)
+        speedFrame.Position = UDim2.new(0.5, -75, 0.5, -15)
+        speedFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        speedFrame.BackgroundTransparency = 0.4
+        speedFrame.BorderSizePixel = 0
+        speedFrame.Parent = sg
+        Instance.new("UICorner", speedFrame).CornerRadius = UDim.new(0, 8)
+
+        local speedStroke = Instance.new("UIStroke", speedFrame)
+        speedStroke.Color = Color3.fromRGB(80, 80, 80)
+        speedStroke.Thickness = 1.5
+
+        local speedLabel = Instance.new("TextLabel")
+        speedLabel.Size = UDim2.new(0.5, 0, 1, 0)
+        speedLabel.Position = UDim2.new(0, 0, 0, 0)
+        speedLabel.BackgroundTransparency = 1
+        speedLabel.Font = Enum.Font.GothamBold
+        speedLabel.TextSize = 13
+        speedLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+        speedLabel.Text = "Speed:"
+        speedLabel.TextXAlignment = Enum.TextXAlignment.Right
+        speedLabel.Parent = speedFrame
+        local speedLabelStroke = Instance.new("UIStroke", speedLabel)
+        speedLabelStroke.Color = Color3.fromRGB(0, 0, 0)
+        speedLabelStroke.Thickness = 1
+
+        local speedBox = Instance.new("TextBox")
+        speedBox.Size = UDim2.new(0.5, -5, 0, 24)
+        speedBox.Position = UDim2.new(0.5, 5, 0.5, -12)
+        speedBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+        speedBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+        speedBox.Font = Enum.Font.Gotham
+        speedBox.TextSize = 13
+        speedBox.Text = tostring(STEAL_DURATION)
+        speedBox.ClearTextOnFocus = true
+        speedBox.Parent = speedFrame
+        Instance.new("UICorner", speedBox).CornerRadius = UDim.new(0, 6)
+        local speedBoxStroke = Instance.new("UIStroke", speedBox)
+        speedBoxStroke.Color = Color3.fromRGB(0, 0, 0)
+        speedBoxStroke.Thickness = 1
+
+        speedBox.FocusLost:Connect(function(enterPressed)
+            if enterPressed then
+                local newDuration = tonumber(speedBox.Text)
+                if newDuration and newDuration >= 1.3 and newDuration <= 20 then
+                    STEAL_DURATION = newDuration
+                    speedBox.Text = tostring(newDuration)
+                    
+                    -- AUTO SAVE
+                    if writefile then
+                        writefile(durationFile, tostring(newDuration))
+                    end
+                else
+                    speedBox.Text = tostring(STEAL_DURATION)
+                end
+            end
+        end)
+
+        infoLabel.Parent = bannerFrame
+        -- === Progress Bar ===
+        progressBarBg = Instance.new("Frame")
+        progressBarBg.Size = UDim2.new(0, 260, 0, 18)
+        progressBarBg.Position = UDim2.new(0, 0, 0, 34)
+        progressBarBg.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        progressBarBg.BackgroundTransparency = 0.4
+        progressBarBg.Visible = true
+        progressBarBg.Parent = container
+        Instance.new("UICorner", progressBarBg).CornerRadius = UDim.new(0, 8)
+
+        local progressStroke = Instance.new("UIStroke", progressBarBg)
+        progressStroke.Color = Color3.fromRGB(80, 80, 80)
+        progressStroke.Thickness = 1.5
+
+        progressFill = Instance.new("Frame")
+        progressFill.Size = UDim2.new(0, 0, 1, 0)
+        progressFill.BackgroundColor3 = Color3.fromRGB(0, 255, 80)
+        progressFill.Parent = progressBarBg
+        Instance.new("UICorner", progressFill).CornerRadius = UDim.new(0, 8)
+
+        -- === % Box (Same style as Radius & Speed) ===
+        local percentBox = Instance.new("Frame")
+        percentBox.Size = UDim2.new(0, 100, 0, 30)
+        percentBox.Position = UDim2.new(0, 80, 0, 57)
+        percentBox.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        percentBox.BackgroundTransparency = 0.4
+        percentBox.Parent = container
+        Instance.new("UICorner", percentBox).CornerRadius = UDim.new(0, 8)
+
+        local percentBoxStroke = Instance.new("UIStroke", percentBox)
+        percentBoxStroke.Color = Color3.fromRGB(80, 80, 80)
+        percentBoxStroke.Thickness = 1.5
+
+        percentLabel = Instance.new("TextLabel")
+        percentLabel.Size = UDim2.new(1, 0, 1, 0)
+        percentLabel.BackgroundTransparency = 1
+        percentLabel.Font = Enum.Font.GothamBold
+        percentLabel.TextSize = 16
+        percentLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+        percentLabel.Text = "0%"
+        percentLabel.TextXAlignment = Enum.TextXAlignment.Center
+        percentLabel.Parent = percentBox
+        local percentStroke = Instance.new("UIStroke", percentLabel)
+        percentStroke.Color = Color3.fromRGB(0, 0, 0)
+        percentStroke.Thickness = 1.4
+
+        -- === Toggle Button Next to % Box ===
+        toggleButton = Instance.new("TextButton")
+        toggleButton.Size = UDim2.new(0, 45, 0, 30)
+        toggleButton.Position = UDim2.new(0, 190, 0, 57)
+        toggleButton.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        toggleButton.BackgroundTransparency = 0.4
+        toggleButton.Text = "🔴"
+        toggleButton.TextSize = 18
+        toggleButton.Font = Enum.Font.GothamBold
+        toggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+        toggleButton.Parent = container
+
+        Instance.new("UICorner", toggleButton).CornerRadius = UDim.new(0, 8)
+        local toggleStroke = Instance.new("UIStroke", toggleButton)
+        toggleStroke.Color = Color3.fromRGB(80, 80, 80)
+        toggleStroke.Thickness = 1.5
+
+        local function updateToggleIcon()
+            if settingsVisible then
+                toggleButton.Text = "🔴"
+            else
+                toggleButton.Text = "🟢"
+            end
+        end
+
+        toggleButton.MouseButton1Click:Connect(function()
+            settingsVisible = not settingsVisible
+            
+            if radiusFrame then 
+                radiusFrame.Visible = settingsVisible 
+            end
+            if speedFrame then 
+                speedFrame.Visible = settingsVisible 
+            end
+            
+            updateToggleIcon()
+        end)
+
+        updateToggleIcon()
+
+        updateTopBar()
+    end
+end
+
+local function getHRP()
+    local c = lp.Character
+    if c then return c:FindFirstChild("HumanoidRootPart") or c:FindFirstChild("Torso") or c:FindFirstChild("UpperTorso") end
+    return nil
+end
+
+local function isMyPlotByName(pn)
+    local plots = workspace:FindFirstChild("Plots")
+    if not plots then return false end
+    local plot = plots:FindFirstChild(pn)
+    if not plot then return false end
+    local sign = plot:FindFirstChild("PlotSign")
+    if sign then
+        local yb = sign:FindFirstChild("YourBase")
+        if yb and yb:IsA("BillboardGui") then return yb.Enabled == true end
+    end
+    return false
+end
+
+local function findNearestPrompt()
+    local hrp = getHRP()
+    if not hrp then return nil end
+    local plots = workspace:FindFirstChild("Plots")
+    if not plots then return nil end
+    local nearest, dist = nil, math.huge
+    for _, plot in ipairs(plots:GetChildren()) do
+        if isMyPlotByName(plot.Name) then continue end
+        local pods = plot:FindFirstChild("AnimalPodiums")
+        if not pods then continue end
+        for _, pod in ipairs(pods:GetChildren()) do
+            local base = pod:FindFirstChild("Base")
+            if not base then continue end
+            local spawn = base:FindFirstChild("Spawn")
+            if not spawn then continue end
+            local d = (spawn.Position - hrp.Position).Magnitude
+            if d <= STEAL_RADIUS and d < dist then
+                local att = spawn:FindFirstChild("PromptAttachment")
+                if att then
+                    for _, p in ipairs(att:GetChildren()) do
+                        if p:IsA("ProximityPrompt") and p.ActionText and p.ActionText:find("Steal") then
+                            nearest, dist = p, d
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return nearest
+end
+
+local function updateProgressBar(p)
+    if progressFill then
+        progressFill.Size = UDim2.new(p, 0, 1, 0)
+    end
+    if percentLabel then
+        percentLabel.Text = math.floor(p * 100) .. "%"
+    end
+end
+
+local function executeSteal(prompt)
+    if isStealing then return end
+    if not StealData[prompt] then
+        StealData[prompt] = {hold = {}, trigger = {}, ready = true}
+        if getconnections then
+            for _, c in ipairs(getconnections(prompt.PromptButtonHoldBegan)) do
+                if c.Function then table.insert(StealData[prompt].hold, c.Function) end
+            end
+            for _, c in ipairs(getconnections(prompt.Triggered)) do
+                if c.Function then table.insert(StealData[prompt].trigger, c.Function) end
+            end
+        end
+    end
+    local data = StealData[prompt]
+    if not data.ready then return end
+    data.ready = false
+    isStealing = true
+    local startTime = tick()
+    task.spawn(function()
+        for _, f in ipairs(data.hold) do pcall(f) end
+        while tick() - startTime < STEAL_DURATION do
+            local elapsed = tick() - startTime
+            local p = math.clamp(elapsed / STEAL_DURATION, 0, 1)
+            updateProgressBar(p)
+            task.wait()
+        end
+        updateProgressBar(1)
+        for _, f in ipairs(data.trigger) do pcall(f) end
+        task.wait(0.05)
+        updateProgressBar(0)
+        data.ready = true
+        isStealing = false
+    end)
+end
+
+local heartbeatConn
+local function startAutoSteal()
+    setupUI()
+    if heartbeatConn then return end
+    heartbeatConn = RunService.Heartbeat:Connect(function()
+        if isStealing then return end
+        local success, prompt = pcall(findNearestPrompt)
+        if success and prompt then pcall(executeSteal, prompt) end
+    end)
+end
+
+local function stopAutoSteal()
+    if heartbeatConn then heartbeatConn:Disconnect() heartbeatConn = nil end
+    isStealing = false
+    updateProgressBar(0)
+end
+
+startAutoSteal()
+
+startAutoSteal()
+
+-- Start with settings visible in the middle
+settingsVisible = true
+if radiusFrame then 
+    radiusFrame.Visible = true 
+end
+if speedFrame then 
+    speedFrame.Visible = true 
+end
+-- watermark
+-- 🚀 Vartex Hub 🚀 Top Bar (Animated Shine)
+
+local TweenService = game:GetService("TweenService")
+local Players = game:GetService("Players")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Remove old (fixed name)
+if PlayerGui:FindFirstChild("VartexHubGui") then
+	PlayerGui.VartexHubGui:Destroy()
+end
+
+-- GUI
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "VartexHubGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = PlayerGui
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Parent = ScreenGui
+MainFrame.Size = UDim2.new(0, 360, 0, 75)
+MainFrame.Position = UDim2.new(0.5, -180, 0, 815)
+MainFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
+MainFrame.BackgroundTransparency = 0.35
+MainFrame.BorderSizePixel = 0
+
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 20)
+UICorner.Parent = MainFrame
+
+-- Red Outline
+local Stroke = Instance.new("UIStroke")
+Stroke.Parent = MainFrame
+Stroke.Color = Color3.fromRGB(255, 0, 0)
+Stroke.Thickness = 3
+
+TweenService:Create(
+	Stroke,
+	TweenInfo.new(2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+	{
+		Transparency = 0.4,
+		Thickness = 2
+	}
+):Play()
+
+-- Title
+local Title = Instance.new("TextLabel")
+Title.Parent = MainFrame
+Title.BackgroundTransparency = 1
+Title.Size = UDim2.new(1,0,0,35)
+Title.Position = UDim2.new(0,0,0,10)
+Title.Text = "🚀 Vartex Hub 🚀"
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 24
+Title.TextColor3 = Color3.fromRGB(255,255,255)
+
+-- Shine Effect
+local Gradient = Instance.new("UIGradient")
+Gradient.Parent = Title
+Gradient.Rotation = 0
+
+Gradient.Color = ColorSequence.new{
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255,255,255)),
+	ColorSequenceKeypoint.new(0.45, Color3.fromRGB(255,255,255)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(170,170,170)),
+	ColorSequenceKeypoint.new(0.55, Color3.fromRGB(255,255,255)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255,255,255))
+}
+
+Gradient.Offset = Vector2.new(-1,0)
+
+task.spawn(function()
+	while true do
+		Gradient.Offset = Vector2.new(-1,0)
+
+		local Tween = TweenService:Create(
+			Gradient,
+			TweenInfo.new(1.2, Enum.EasingStyle.Linear),
+			{
+				Offset = Vector2.new(1,0)
+			}
+		)
+
+		Tween:Play()
+		Tween.Completed:Wait()
+
+		task.wait(3)
+	end
+end)
+
+-- Subtitle
+local Sub = Instance.new("TextLabel")
+Sub.Parent = MainFrame
+Sub.BackgroundTransparency = 1
+Sub.Size = UDim2.new(1,0,0,20)
+Sub.Position = UDim2.new(0,0,0,42)
+Sub.Text = "https://discord.gg/98pwBypBE4 | @r6bt"
+Sub.Font = Enum.Font.Gotham
+Sub.TextSize = 13
+Sub.TextColor3 = Color3.fromRGB(210,210,210)
+-- middle screen watermark
+local Players = game:GetService("Players")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- Create ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "V0ltsUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
+
+-- Main text
+local text = Instance.new("TextLabel")
+text.Parent = screenGui
+text.AnchorPoint = Vector2.new(0.5, 0.5)
+text.Position = UDim2.new(0.5, 0, 0.35, 0)
+text.Size = UDim2.new(0, 280, 0, 35)
+text.BackgroundTransparency = 1
+text.Text = "https://discord.gg/98pwBypBE4"
+text.TextColor3 = Color3.fromRGB(255, 255, 255)
+text.TextTransparency = 0.2
+text.TextScaled = true
+text.Font = Enum.Font.GothamBlack -- thicker font
+
+-- Stroke (outline = more "thicc")
+local stroke = Instance.new("UIStroke")
+stroke.Parent = text
+stroke.Color = Color3.fromRGB(0, 0, 0)
+stroke.Thickness = 2
+stroke.Transparency = 0.3
